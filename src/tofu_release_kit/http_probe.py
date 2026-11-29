@@ -21,20 +21,20 @@ def check(payload):
         with opener.open(request, timeout=30) as response:
             if response.status != payload["expected_status"]:
                 return "status_mismatch"
+            if "expected_revision" not in payload:
+                return "verified"
             body = response.read(65537)
             if len(body) > 65536:
                 return "response_too_large"
-            if "expected_revision" in payload:
-                try:
-                    value = json.loads(body)
-                except (ValueError, UnicodeError):
-                    return "invalid_json"
-                if (
-                    not isinstance(value, dict)
-                    or value.get(payload["revision_field"])
-                    != payload["expected_revision"]
-                ):
-                    return "revision_mismatch"
+            try:
+                value = json.loads(body)
+            except (ValueError, UnicodeError):
+                return "invalid_json"
+            if (
+                not isinstance(value, dict)
+                or value.get(payload["revision_field"]) != payload["expected_revision"]
+            ):
+                return "revision_mismatch"
             return "verified"
     except urllib.error.HTTPError:
         return "status_mismatch"

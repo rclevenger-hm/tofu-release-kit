@@ -1,11 +1,14 @@
 import json
+import tempfile
 import threading
 import time
 import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 
 from helpers import config, outputs
 
+from tofu_release_kit.cli import main
 from tofu_release_kit.io import KitError
 from tofu_release_kit.verification import target_url, verify
 
@@ -53,6 +56,47 @@ class VerificationTests(unittest.TestCase):
 
     def test_expected_revision_passes(self):
         self.assertTrue(verify(config(), outputs(self.base + "/healthy"))["passed"])
+
+    def test_cli_status_only_check_ignores_large_body_but_rejects_wrong_status(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            config_path = root / "release-kit.toml"
+            config_path.write_text(
+                "schema_version = 1\n"
+                'stack = "orders"\n'
+                'environment = "test"\n'
+                "[[verification]]\n"
+                'name = "health"\n'
+                'url_from_output = "health_url"\n'
+                "allow_http = true\n"
+                "timeout_seconds = 0.4\n"
+                "request_timeout_seconds = 0.2\n"
+                "interval_seconds = 0.02\n",
+                encoding="utf-8",
+            )
+            outputs_path = root / "outputs.json"
+            result_path = root / "result.json"
+            args = [
+                "verify",
+                "--config",
+                str(config_path),
+                "--outputs",
+                str(outputs_path),
+                "--output",
+                str(result_path),
+            ]
+            for endpoint, code, reason in (
+                ("large", 0, "verified"),
+                ("unhealthy", 1, "status_mismatch"),
+            ):
+                with self.subTest(endpoint=endpoint):
+                    outputs_path.write_text(
+                        json.dumps(outputs(self.base + "/" + endpoint)),
+                        encoding="utf-8",
+                    )
+                    self.assertEqual(main(args), code)
+                    result = json.loads(result_path.read_text(encoding="utf-8"))
+                    self.assertEqual(result["checks"][0]["reason"], reason)
 
     def test_wrong_revision_fails(self):
         result = verify(config(), outputs(self.base + "/old"))
