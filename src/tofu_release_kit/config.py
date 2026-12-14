@@ -4,7 +4,7 @@ import re
 import tomllib
 from pathlib import Path
 
-from .io import KitError
+from .io import MAX_INPUT_BYTES, KitError
 
 TAGGABLE_TYPES = [
     "aws_lambda_function",
@@ -145,7 +145,15 @@ def validate_config(data):
 def load_config(path):
     try:
         with Path(path).open("rb") as stream:
-            data = tomllib.load(stream)
-    except (OSError, tomllib.TOMLDecodeError) as exc:
+            raw = stream.read(MAX_INPUT_BYTES + 1)
+    except OSError as exc:
+        raise KitError("Cannot read valid TOML configuration") from exc
+    if len(raw) > MAX_INPUT_BYTES:
+        raise KitError("TOML configuration exceeds the 16 MiB limit")
+    try:
+        data = tomllib.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError as exc:
+        raise KitError("Cannot read valid UTF-8 TOML configuration") from exc
+    except tomllib.TOMLDecodeError as exc:
         raise KitError("Cannot read valid TOML configuration") from exc
     return validate_config(data)

@@ -61,7 +61,9 @@ Run `tofu-release-kit COMMAND --help` for complete arguments.
 All commands require `--output`. Existing files at that destination are replaced
 atomically with private permissions. Keep raw inputs outside version control.
 Plan input supports JSON format major version 1; unknown actions and incomplete
-or deferred plans fail closed. The maximum JSON file size is 16 MiB.
+or deferred plans fail closed. JSON inputs and UTF-8 TOML configuration files are each limited to 16 MiB.
+Save configuration files as UTF-8; unsupported encodings return a CLI input
+error (exit code 2), not a policy denial.
 
 `--context` on bind/check-binding optionally binds a file describing backend and
 account inputs. Use byte-identical canonical JSON for repeatable hashes. It is
